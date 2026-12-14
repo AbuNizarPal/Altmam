@@ -19,8 +19,8 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="apple-mobile-web-app-title" content="التمام برو" />
-  <title>التمام برو</title>
+  <meta name="apple-mobile-web-app-title" content="التمام" />
+  <title>التمام</title>
   <link rel="icon" type="image/png" href="./app-icon.png?v=7.9.4.179-half-shekel" />
   <link rel="apple-touch-icon" href="./icon-192.png?v=7.9.4.179-half-shekel" />
   <link rel="manifest" href="./manifest.webmanifest" />
@@ -31,7 +31,7 @@
     try {
       const rt = window.OscarActivation?.readRuntime?.();
       const companyTitle = String(rt?.companyName || rt?.trialProfile?.companyName || '').trim();
-      document.title = "التمام برو";
+      document.title = "التمام";
     } catch (_) {}
   </script>
   <script src="./oscar-cloud-sync.js?v=26"></script>
@@ -62,7 +62,7 @@
   });
   async function setup() {
     try {
-      const reg = await navigator.serviceWorker.register('./sw.js?v=7.9.4.199-r26-altamam', {updateViaCache:'none'});
+      const reg = await navigator.serviceWorker.register('./sw.js?v=7.9.4.200-r27-altamam', {updateViaCache:'none'});
       reg.update().catch(() => {});
     } catch (error) { console.warn('OFFLINE_SETUP', error); }
   }
@@ -73,7 +73,7 @@
 </script>
   <script type="module">
     try {
-      await import('./main.js?v=7.9.4.199-r26-altamam');
+      await import('./main.js?v=7.9.4.200-r27-altamam');
     } catch (error) {
       console.error('OSCAR_BOOT_ERROR', error);
       const root = document.getElementById('root');

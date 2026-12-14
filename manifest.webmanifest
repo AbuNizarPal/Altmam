@@ -1,6 +1,6 @@
 {
-  "name": "التمام برو",
-  "short_name": "التمام برو",
+  "name": "التمام",
+  "short_name": "التمام",
   "description": "نظام نقاط بيع وإدارة مخزون احترافي",
   "start_url": "./index.html",
   "scope": "./",

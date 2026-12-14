@@ -44,7 +44,7 @@ function scopeAccounting(raw,id=currentBranch()){
  raw.products=(raw.products||[]).filter(p=>normalizeBranch(p)===id||stockedProducts.has(p.id));
  return raw;
 }
-const S={db:null,raw:{},accounts:[],entries:[],balances:{},expanded:new Set(['1','11','1101','1102','1103','12','2','21','2101','22','3','31','4','41','5','51']),tab:'coa',ledgerAccount:null,companyEntries:[],warnings:[],loading:false};
+const S={db:null,raw:{},accounts:[],entries:[],balances:{},expanded:new Set(['1','11','1101','1102','12','2','21','22','3','31','4','41','5','51']),tab:'coa',ledgerAccount:null,companyEntries:[],warnings:[],loading:false};
 const nowDay=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
 const escapeHtml=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const cents=v=>{const n=Number(v);return Number.isFinite(n)?Math.round((n+Number.EPSILON)*100):0};
@@ -82,7 +82,7 @@ function makeEntry(source,rec,description,lines,ref='',manual=false){
  const clean=lines.map(l=>({accountId:l.accountId,debit:Math.round(l.debit||0),credit:Math.round(l.credit||0),note:String(l.note||'')})).filter(l=>l.debit||l.credit),d=clean.reduce((x,l)=>x+l.debit,0),c=clean.reduce((x,l)=>x+l.credit,0);
  if(!clean.length)return null;
  if(d!==c||d<=0||clean.some(l=>l.debit<0||l.credit<0||(l.debit&&l.credit)||!accountById(l.accountId))){S.warnings.push('تعذر تكوين قيد متوازن من المصدر '+source+': '+(rec.id||''));return null}
- return {id:source+':'+rec.id,number:String(ref||rec.invoiceNumber||rec.voucherNumber||rec.id||''),date:date10(rec.date||rec.createdAt)||nowDay(),financialYearId:rec.financialYearId||'',description,lines:clean,source,manual,sourceRecordId:String(rec.id||'')}
+ return {id:source+':'+rec.id,number:String(ref||rec.invoiceNumber||rec.voucherNumber||rec.id||''),date:date10(rec.date||rec.createdAt)||nowDay(),financialYearId:rec.financialYearId||'',description,lines:clean,source,manual,branchId:normalizeBranch(rec),sourceRecordId:String(rec.id||'')}
 }
 const dr=(accountId,amount,note)=>({accountId,debit:amount,credit:0,note});const cr=(accountId,amount,note)=>({accountId,debit:0,credit:amount,note});
 function distributePayments(raw,target,kind='debit'){
@@ -134,7 +134,7 @@ function setTab(tab){
  S.tab=tab;
  document.querySelectorAll('[data-tab]').forEach(b=>{const active=b.dataset.tab===tab;b.className='tab-btn flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm '+(active?'font-bold transition-all bg-white text-indigo-700 shadow-sm':'font-semibold text-slate-600 hover:text-slate-900 transition-all')});
  for(const id of ['coa','journal','balance','trial','income'])$('panel-'+id).hidden=id!==tab;
- document.body.classList.remove('print-balance','print-trial');render();
+ document.body.classList.remove('print-balance','print-trial','print-income');render();
 }
 function render(){
  const f=calculate();S.balances=f.balances;
@@ -162,7 +162,7 @@ function renderCoa(f){
   if($('hide-zero').checked&&bal===0&&!kids.some(child=>branchHasBalance(child.id,f.balances)))return;
   const canDelete=!a.system&&!a.dynamic&&!kids.length&&!countMov&&bal===0;
   const cssNature=a.nature==='debit'?'bg-emerald-50 text-emerald-700':'bg-indigo-50 text-indigo-700';
-  html+=`<tr class="${rowBg} transition-colors group"><td class="py-3 px-4 tabular-nums"><span class="inline-block px-2 py-0.5 rounded-md text-xs font-extrabold ${isRoot?'bg-slate-800 text-white':'bg-slate-100 text-slate-700'}">${escapeHtml(a.code)}</span></td><td class="py-3 px-4"><div class="flex items-center gap-2" style="padding-right:${isSearch?0:Math.min(depth*22,176)}px">${!isSearch?(kids.length?`<button type="button" data-toggle="${escapeHtml(a.id)}" class="w-6 h-6 rounded-lg hover:bg-slate-200/70 text-slate-500 flex items-center justify-center transition"><i class="fa-solid ${isOpen?'fa-chevron-down':'fa-chevron-left'} text-xs"></i></button>`:'<span class="w-6 inline-flex justify-center text-slate-300"><i class="fa-solid fa-turn-up fa-rotate-270 text-xs"></i></span>'):''}<span class="w-7 h-7 rounded-lg flex items-center justify-center text-xs ${isGroup?'bg-amber-50 text-amber-600':'bg-indigo-50 text-indigo-600'}"><i class="fa-solid ${isGroup?'fa-folder-open':'fa-file-lines'}"></i></span><div><span class="text-slate-800 ${isRoot?'text-base':'text-sm'}">${escapeHtml(a.name)}</span>${isRoot?`<span class="mr-2 text-xs px-2 py-0.5 rounded-full border ${badges[a.category]||badges.asset}">${CATEGORIES[a.category]||''}</span>`:''}</div></div></td><td class="py-3 px-4 text-center"><span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold ${cssNature}">${a.nature==='debit'?'مدين':'دائن'}</span></td><td class="py-3 px-4 text-center hidden md:table-cell"><span class="text-xs text-slate-500">${isGroup?'حساب رئيسي':'حساب فرعي'}</span></td><td class="py-3 px-4 text-left tabular-nums font-extrabold ${bal===0?'text-slate-400':((a.nature==='credit'?-bal:bal)<0?'text-rose-600':'text-slate-900')}"><button type="button" data-ledger="${escapeHtml(a.id)}" class="underline underline-offset-2" title="استعراض حركات الحساب">${moneyC(a.nature==='credit'?-bal:bal)}</button></td><td class="py-3 px-4 text-center no-print"><div class="inline-flex items-center justify-center gap-1">${isGroup?`<button type="button" data-addchild="${escapeHtml(a.id)}" title="إضافة حساب فرعي" class="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded-lg transition text-xs font-bold flex items-center gap-1"><i class="fa-solid fa-plus-circle"></i><span class="hidden sm:inline">فرعي</span></button>`:`<button type="button" data-withaccount="${escapeHtml(a.id)}" title="إنشاء قيد على الحساب" class="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition text-xs"><i class="fa-solid fa-pen-to-square"></i></button>`}${!a.system&&!a.dynamic?`<button type="button" data-editaccount="${escapeHtml(a.id)}" title="تعديل الحساب" class="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition text-xs"><i class="fa-solid fa-sliders"></i></button>`:''}${canDelete?`<button type="button" data-deleteaccount="${escapeHtml(a.id)}" title="حذف الحساب" class="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg transition text-xs"><i class="fa-solid fa-trash-can"></i></button>`:''}</div></td></tr>`;
+  html+=`<tr class="${a.dynamic&&['1103','2101'].includes(a.parentId)?'ct-party-detail':''} ${rowBg} transition-colors group"><td class="py-3 px-4 tabular-nums"><span class="inline-block px-2 py-0.5 rounded-md text-xs font-extrabold ${isRoot?'bg-slate-800 text-white':'bg-slate-100 text-slate-700'}">${escapeHtml(a.code)}</span></td><td class="py-3 px-4"><div class="flex items-center gap-2" style="padding-right:${isSearch?0:Math.min(depth*22,176)}px">${!isSearch?(kids.length?`<button type="button" data-toggle="${escapeHtml(a.id)}" class="w-6 h-6 rounded-lg hover:bg-slate-200/70 text-slate-500 flex items-center justify-center transition"><i class="fa-solid ${isOpen?'fa-chevron-down':'fa-chevron-left'} text-xs"></i></button>`:'<span class="w-6 inline-flex justify-center text-slate-300"><i class="fa-solid fa-turn-up fa-rotate-270 text-xs"></i></span>'):''}<span class="w-7 h-7 rounded-lg flex items-center justify-center text-xs ${isGroup?'bg-amber-50 text-amber-600':'bg-indigo-50 text-indigo-600'}"><i class="fa-solid ${isGroup?'fa-folder-open':'fa-file-lines'}"></i></span><div><span class="text-slate-800 ${isRoot?'text-base':'text-sm'}">${escapeHtml(a.name)}</span>${isRoot?`<span class="mr-2 text-xs px-2 py-0.5 rounded-full border ${badges[a.category]||badges.asset}">${CATEGORIES[a.category]||''}</span>`:''}</div></div></td><td class="py-3 px-4 text-center"><span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold ${cssNature}">${a.nature==='debit'?'مدين':'دائن'}</span></td><td class="py-3 px-4 text-center hidden md:table-cell"><span class="text-xs text-slate-500">${isGroup?'حساب رئيسي':'حساب فرعي'}</span></td><td class="py-3 px-4 text-left tabular-nums font-extrabold ${bal===0?'text-slate-400':((a.nature==='credit'?-bal:bal)<0?'text-rose-600':'text-slate-900')}"><button type="button" data-ledger="${escapeHtml(a.id)}" class="underline underline-offset-2" title="استعراض حركات الحساب">${moneyC(a.nature==='credit'?-bal:bal)}</button></td><td class="py-3 px-4 text-center no-print"><div class="inline-flex items-center justify-center gap-1">${isGroup?`<button type="button" data-addchild="${escapeHtml(a.id)}" title="إضافة حساب فرعي" class="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded-lg transition text-xs font-bold flex items-center gap-1"><i class="fa-solid fa-plus-circle"></i><span class="hidden sm:inline">فرعي</span></button>`:`<button type="button" data-withaccount="${escapeHtml(a.id)}" title="إنشاء قيد على الحساب" class="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition text-xs"><i class="fa-solid fa-pen-to-square"></i></button>`}${!a.system&&!a.dynamic?`<button type="button" data-editaccount="${escapeHtml(a.id)}" title="تعديل الحساب" class="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition text-xs"><i class="fa-solid fa-sliders"></i></button>`:''}${canDelete?`<button type="button" data-deleteaccount="${escapeHtml(a.id)}" title="حذف الحساب" class="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg transition text-xs"><i class="fa-solid fa-trash-can"></i></button>`:''}</div></td></tr>`;
   if(!isSearch&&isOpen)kids.forEach(ch=>row(ch,depth+1));
  };
  if(search){for(const a of S.accounts.filter(a=>a.name.toLowerCase().includes(search)||String(a.code).toLowerCase().includes(search)).sort((a,b)=>a.code.localeCompare(b.code,undefined,{numeric:true})))row(a,0,true)}else sortedChildren(null).forEach(a=>row(a,0));
@@ -216,11 +216,11 @@ function signedCashFlows(entries,accounts) {
  return totals;
 }
 function renderCashFlow(f){
- const cutoff=$('as-of').value||nowDay(),start=$('income-from').value,year=$('fiscal-filter').value;
+ const cutoff=$('income-to').value||nowDay(),start=$('income-from').value,year=$('fiscal-filter').value;
  const all=$('income-scope').value==='company';
  const accounts=new Map(S.companyAccounts||[]);
  for(const account of S.accounts)accounts.set(account.id,account);
- const entries=(all?S.companyEntries:f.entries).filter(entry=>entry.date<=cutoff&&(!start||entry.date>=start)&&(year==='all'||entry.financialYearId===year));
+ const entries=(all?S.companyEntries:S.entries).filter(entry=>entry.date<=cutoff&&(!start||entry.date>=start)&&(year==='all'||entry.financialYearId===year));
  const totals=signedCashFlows(entries,accounts);
  let net=0;
  $('income-results').innerHTML=Object.entries({operating:'الأنشطة التشغيلية',investing:'الأنشطة الاستثمارية',financing:'الأنشطة التمويلية',other:'تدفقات تحتاج تصنيفاً'})
@@ -230,26 +230,40 @@ function renderCashFlow(f){
   }).join('')+'<tr><th class="p-3 text-right">صافي التدفقات النقدية</th><td colspan="3" class="p-3">'+moneyC(net)+'</td></tr>';
 }
 function renderIncome(f){
- $('flow-head').hidden=$('income-type').value!=='flow';
+ $('flow-head').hidden=$('income-type').value!=='flow';$('income-head').hidden=true;
  if($('income-type').value==='flow')return renderCashFlow(f);
  const all=$('income-scope').value==='company';
- const cutoff=$('as-of').value||nowDay(),start=$('income-from').value;
+ const cutoff=$('income-to').value||nowDay(),start=$('income-from').value;
  const year=$('fiscal-filter').value;
- const entries=(all?S.companyEntries:f.entries).filter(entry=>
+ const entries=(all?S.companyEntries:S.entries).filter(entry=>
   entry.date<=cutoff&&(!start||entry.date>=start)&&(year==='all'||entry.financialYearId===year));
  const accounts=new Map(S.companyAccounts||[]);
  for(const account of S.accounts)accounts.set(account.id,account);
- let revenue=0,expenses=0,cost=0;
+ const branches=all?(S.companyBranches||[]):[{id:currentBranch(),name:'الفرع النشط'}];
+ const sums=new Map(branches.map(b=>[b.id,new Map()]));
  for(const entry of entries)for(const line of entry.lines){
-   const category=accounts.get(line.accountId)?.category;
-   if(category==='revenue')revenue+=line.credit-line.debit;
-   if(category==='expense'&&line.accountId==='5104')cost+=line.debit-line.credit;
-   else if(category==='expense')expenses+=line.debit-line.credit;
+   const acc=accounts.get(line.accountId), bucket=sums.get(all?entry.branchId:currentBranch());
+   if(!bucket||!acc||!['revenue','expense'].includes(acc.category))continue;
+   const amount=acc.category==='revenue'?line.credit-line.debit:line.debit-line.credit;
+   bucket.set(acc.id,(bucket.get(acc.id)||0)+amount);
  }
- $('income-results').innerHTML=[
-   ['صافي الإيرادات',revenue],['تكلفة المبيعات',cost],['مجمل الربح',revenue-cost],
-   ['المصروفات',expenses],['صافي نتيجة الفترة',revenue-cost-expenses]
- ].map(([label,value])=>'<tr><th class="p-3 text-right">'+label+'</th><td class="p-3 text-left">'+moneyC(value)+'</td></tr>').join('');
+ const vals=fn=>branches.map(b=>fn(sums.get(b.id)));
+ const rows=[];const add=(name,v,summary=false)=>{if(summary||!$('report-zero').checked||v.some(Boolean))rows.push({name,v,summary})};
+ const leaves=Array.from(accounts.values()).filter(a=>!a.isGroup).sort((a,b)=>String(a.code).localeCompare(String(b.code),undefined,{numeric:true}));
+ const rev=leaves.filter(a=>a.category==='revenue'),exp=leaves.filter(a=>a.category==='expense'&&a.id!=='5104');
+ const sum=(m,arr)=>arr.reduce((n,a)=>n+(m.get(a.id)||0),0);
+ rev.forEach(a=>add(a.name,vals(m=>m.get(a.id)||0)));
+ add('صافي الإيرادات',vals(m=>sum(m,rev)),true);
+ add('تكلفة المبيعات',vals(m=>m.get('5104')||0));
+ add('مجمل الربح',vals(m=>sum(m,rev)-(m.get('5104')||0)),true);
+ exp.forEach(a=>add(a.name,vals(m=>m.get(a.id)||0)));
+ add('إجمالي المصروفات',vals(m=>sum(m,exp)),true);
+ add('صافي نتيجة الفترة',vals(m=>sum(m,rev)-(m.get('5104')||0)-sum(m,exp)),true);
+ $('income-head').hidden=false;
+ const headers=['الحساب',...branches.map(b=>b.name),...(all?['المجمع']:[])];
+ $('income-head').innerHTML='<tr>'+headers.map(v=>'<th class="p-3 text-right">'+escapeHtml(v)+'</th>').join('')+'</tr>';
+ $('income-results').innerHTML=start&&start>cutoff?'<tr><td colspan="'+headers.length+'">تاريخ البداية يجب أن يسبق تاريخ النهاية</td></tr>':rows.map(({name,v,summary})=>'<tr class="'+(summary?'font-bold bg-slate-100':'')+'"><th class="p-3 text-right">'+escapeHtml(name)+'</th>'+[...v,...(all?[v.reduce((a,b)=>a+b,0)]:[])].map(n=>'<td class="p-3 text-left">'+moneyC(n)+'</td>').join('')+'</tr>').join('');
+ S.incomeExport={headers,rows:start&&start>cutoff?[]:rows.map(({name,v})=>[name,...v.map(n=>n/100),...(all?[v.reduce((a,b)=>a+b,0)/100]:[])])};
 }
 function buildCompanyIncome(raw){
  let manager=false;
@@ -260,7 +274,7 @@ function buildCompanyIncome(raw){
  S.companyAccounts=new Map();
  S.companyEntries=[];
  try{
-   const ids=new Set(tableNames.flatMap(name=>(raw[name]||[]).map(normalizeBranch)));
+   const cfg=raw.settings?.find(x=>x.key==='store_config')||{}; const ids=new Set(['main',...(cfg.branches||[]).map(b=>b.id),...['invoices','purchases','expenses','vouchers','accounts','customers','suppliers','accounting_journal','accounting_coa'].flatMap(name=>(raw[name]||[]).map(normalizeBranch))]); S.companyBranches=[...ids].filter(Boolean).map(id=>({id,name:id==='main'?(cfg.mainBranchName||'الفرع الرئيسي'):((cfg.branches||[]).find(b=>b.id===id)?.name||id)}));
    for(const id of ids){
      S.raw=scopeAccounting({...raw},id);
      applyAccounts();
@@ -270,14 +284,14 @@ function buildCompanyIncome(raw){
  }finally{S.raw=rawBefore;S.accounts=accountsBefore}
 }
 function renderBalance(f){
- function rows(root){let out='';const walk=(id,depth)=>{for(const a of sortedChildren(id)){const val=f.balances[a.id]||0;const amount=moneyC(a.nature==='credit'?-val:val);out+=`<div class="flex items-center justify-between py-1.5 ${a.isGroup?'font-extrabold text-slate-800 border-b border-slate-100 mt-2':'text-slate-600 pr-4'}"><div class="flex items-center gap-2" style="padding-right:${depth*12}px"><span class="text-xs text-slate-400 tabular-nums">${escapeHtml(a.code)}</span><span>${escapeHtml(a.name)}</span></div><span class="tabular-nums ${a.isGroup?'text-slate-900':'font-semibold'}">${amount}</span></div>`;if(a.isGroup)walk(a.id,depth+1)}};walk(root,0);return out||'<p class="text-xs text-slate-400 py-2">لا توجد بنود مسجلة</p>'}
+ function rows(root){let out='';const walk=(id,depth)=>{for(const a of sortedChildren(id)){const val=f.balances[a.id]||0;if($('report-zero').checked&&!branchHasBalance(a.id,f.balances))continue;const amount=moneyC(a.nature==='credit'?-val:val);out+=`<div class="flex items-center justify-between py-1.5 ${a.isGroup?'font-extrabold text-slate-800 border-b border-slate-100 mt-2':'text-slate-600 pr-4'}"><div class="flex items-center gap-2" style="padding-right:${depth*12}px"><span class="text-xs text-slate-400 tabular-nums">${escapeHtml(a.code)}</span><span>${escapeHtml(a.name)}</span></div><span class="tabular-nums ${a.isGroup?'text-slate-900':'font-semibold'}">${amount}</span></div>`;if(a.isGroup&&!['1103','2101'].includes(a.id))walk(a.id,depth+1)}};walk(root,0);return out||'<p class="text-xs text-slate-400 py-2">لا توجد بنود مسجلة</p>'}
  $('balance-assets').innerHTML=rows('1');
  $('balance-right').innerHTML=`<div><div class="flex items-center justify-between bg-slate-100 px-3 py-1.5 rounded-lg font-extrabold text-slate-800 text-xs mb-1"><span>الخصوم (الالتزامات)</span><span class="tabular-nums">${moneyC(f.liabilities)}</span></div>${rows('2')}</div><div class="pt-2"><div class="flex items-center justify-between bg-slate-100 px-3 py-1.5 rounded-lg font-extrabold text-slate-800 text-xs mb-1"><span>حقوق الملكية</span><span class="tabular-nums">${moneyC(f.equity+f.profit)}</span></div>${rows('3')}<div class="flex items-center justify-between py-2 pr-4 mt-1 rounded-lg px-2 ${f.profit>=0?'bg-emerald-50/80 text-emerald-800':'bg-rose-50/80 text-rose-800'} font-bold"><span class="flex items-center gap-1.5"><i class="fa-solid ${f.profit>=0?'fa-arrow-trend-up':'fa-arrow-trend-down'} text-xs"></i>${f.profit>=0?'صافي ربح الفترة (الإيرادات - المصروفات)':'صافي خسارة الفترة'}</span><span class="tabular-nums font-extrabold">${moneyC(f.profit)}</span></div></div>`;
 }
 function renderTrial(f){
  let td=0,tc=0;
  const badges={asset:'bg-emerald-50 text-emerald-700 border-emerald-200',liability:'bg-amber-50 text-amber-700 border-amber-200',equity:'bg-purple-50 text-purple-700 border-purple-200',revenue:'bg-sky-50 text-sky-700 border-sky-200',expense:'bg-rose-50 text-rose-700 border-rose-200'};
- const rows=S.accounts.filter(a=>!a.isGroup).sort((a,b)=>a.code.localeCompare(b.code,undefined,{numeric:true})).map(a=>{const value=f.balances[a.id]||0,d=Math.max(0,value),c=Math.max(0,-value);td+=d;tc+=c;return `<tr class="hover:bg-slate-50"><td class="py-2.5 px-4 tabular-nums font-bold text-slate-700">${escapeHtml(a.code)}</td><td class="py-2.5 px-4 font-semibold text-slate-800">${escapeHtml(a.name)}</td><td class="py-2.5 px-4"><span class="text-xs px-2 py-0.5 rounded-full border ${badges[a.category]||''}">${CATEGORIES[a.category]}</span></td><td class="py-2.5 px-4 text-left tabular-nums font-bold ${d>0?'text-emerald-700':'text-slate-300'}">${moneyC(d)}</td><td class="py-2.5 px-4 text-left tabular-nums font-bold ${c>0?'text-indigo-700':'text-slate-300'}">${moneyC(c)}</td></tr>`}).join('');
+ const rows=S.accounts.filter(a=>!a.isGroup&&(!$('report-zero').checked||f.balances[a.id])).sort((a,b)=>a.code.localeCompare(b.code,undefined,{numeric:true})).map(a=>{const value=f.balances[a.id]||0,d=Math.max(0,value),c=Math.max(0,-value);td+=d;tc+=c;return `<tr class="hover:bg-slate-50"><td class="py-2.5 px-4 tabular-nums font-bold text-slate-700">${escapeHtml(a.code)}</td><td class="py-2.5 px-4 font-semibold text-slate-800">${escapeHtml(a.name)}</td><td class="py-2.5 px-4"><span class="text-xs px-2 py-0.5 rounded-full border ${badges[a.category]||''}">${CATEGORIES[a.category]}</span></td><td class="py-2.5 px-4 text-left tabular-nums font-bold ${d>0?'text-emerald-700':'text-slate-300'}">${moneyC(d)}</td><td class="py-2.5 px-4 text-left tabular-nums font-bold ${c>0?'text-indigo-700':'text-slate-300'}">${moneyC(c)}</td></tr>`}).join('');
  $('trial-body').innerHTML=rows;$('trial-debit').textContent=moneyC(td);$('trial-credit').textContent=moneyC(tc);
 }
 function fillFiscalYears(){const years=S.raw.settings?.find(x=>x.key==='store_config')?.financialYears||[];const cur=$('fiscal-filter').value;const ids=new Map();for(const y of years)ids.set(y.id,y.name||y.id);for(const x of S.entries){if(x.financialYearId&&!ids.has(x.financialYearId))ids.set(x.financialYearId,x.financialYearId)}$('fiscal-filter').innerHTML='<option value="all">جميع الفترات</option>'+[...ids].map(([id,name])=>`<option value="${escapeHtml(id)}">${escapeHtml(name)}</option>`).join('');$('fiscal-filter').value=ids.has(cur)||cur==='all'?cur:'all'}
@@ -341,8 +355,8 @@ async function deleteAccount(id){
 function leafOptions(selected=''){return '<option value="">اختر الحساب الفرعي</option>'+S.accounts.filter(a=>!a.isGroup).sort((a,b)=>a.code.localeCompare(b.code,undefined,{numeric:true})).map(a=>`<option value="${escapeHtml(a.id)}" ${a.id===selected?'selected':''}>${escapeHtml(a.code+' — '+a.name)}</option>`).join('')}
 function addLine(accountId=''){
  const body=$('je-lines'),tr=document.createElement('tr');tr.className='je-line-row hover:bg-slate-50/60';
- tr.innerHTML=`<td class="p-2"><select class="je-account w-full px-2.5 py-2 bg-white border border-slate-200 rounded-lg text-xs font-semibold focus:outline-none focus:border-indigo-500">${leafOptions(accountId)}</select></td><td class="p-2"><input type="number" min="0" step="0.01" class="je-d w-full px-2.5 py-2 bg-white border border-slate-200 rounded-lg text-xs font-bold text-left tabular-nums text-emerald-700 focus:outline-none focus:border-emerald-500" placeholder="0.00"></td><td class="p-2"><input type="number" min="0" step="0.01" class="je-c w-full px-2.5 py-2 bg-white border border-slate-200 rounded-lg text-xs font-bold text-left tabular-nums text-indigo-700 focus:outline-none focus:border-indigo-500" placeholder="0.00"></td><td class="p-2"><input type="text" maxlength="180" class="je-note w-full px-2.5 py-2 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-indigo-500" placeholder="شرح السطر..."></td><td class="p-2 text-center"><button type="button" data-remove-line class="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg transition"><i class="fa-solid fa-trash-can text-xs"></i></button></td>`;
- body.appendChild(tr);tr.addEventListener('input',e=>{if(e.target.classList.contains('je-d')&&num(e.target.value)>0)tr.querySelector('.je-c').value='';if(e.target.classList.contains('je-c')&&num(e.target.value)>0)tr.querySelector('.je-d').value='';recalcJournal()});tr.addEventListener('change',recalcJournal);
+ tr.innerHTML=`<td class="p-2"><input type="search" class="je-search w-full border rounded p-2 mb-1" placeholder="ابحث باسم الحساب أو رقمه" aria-label="بحث الحساب"><select class="je-account w-full px-2.5 py-2 bg-white border border-slate-200 rounded-lg text-xs font-semibold focus:outline-none focus:border-indigo-500">${leafOptions(accountId)}</select></td><td class="p-2"><input type="number" min="0" step="0.01" class="je-d w-full px-2.5 py-2 bg-white border border-slate-200 rounded-lg text-xs font-bold text-left tabular-nums text-emerald-700 focus:outline-none focus:border-emerald-500" placeholder="0.00"></td><td class="p-2"><input type="number" min="0" step="0.01" class="je-c w-full px-2.5 py-2 bg-white border border-slate-200 rounded-lg text-xs font-bold text-left tabular-nums text-indigo-700 focus:outline-none focus:border-indigo-500" placeholder="0.00"></td><td class="p-2"><input type="text" maxlength="180" class="je-note w-full px-2.5 py-2 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-indigo-500" placeholder="شرح السطر..."></td><td class="p-2 text-center"><button type="button" data-remove-line class="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg transition"><i class="fa-solid fa-trash-can text-xs"></i></button></td>`;
+ body.appendChild(tr);const sel=tr.querySelector('.je-account');tr.querySelector('.je-search').addEventListener('input',ev=>{const value=sel.value,term=ev.target.value.trim().toLowerCase();sel.innerHTML=leafOptions(value);for(const opt of [...sel.options])if(opt.value&&opt.value!==value&&!opt.textContent.toLowerCase().includes(term))opt.remove();sel.value=value;});tr.addEventListener('input',e=>{if(e.target.classList.contains('je-d')&&num(e.target.value)>0)tr.querySelector('.je-c').value='';if(e.target.classList.contains('je-c')&&num(e.target.value)>0)tr.querySelector('.je-d').value='';recalcJournal()});tr.addEventListener('change',recalcJournal);
 }
 function newJournal(account=''){const day=nowDay();$('je-number').value='JV-'+day.replace(/-/g,'')+'-'+uuid().replace(/-/g,'').slice(0,6).toUpperCase();$('je-date').value=day;$('je-description').value='';$('je-lines').innerHTML='';addLine(account);addLine();recalcJournal();$('journal-modal').hidden=false;document.body.classList.add('ct-modal-open');const sc=$('journal-modal').querySelector('.overflow-y-auto');if(sc)sc.scrollTop=0}
 function inputJournal(){const rows=[...$('je-lines').querySelectorAll('tr')],lines=[];let d=0,c=0,invalid=false;for(const row of rows){const accountId=row.querySelector('.je-account').value,rawD=row.querySelector('.je-d').value,rawC=row.querySelector('.je-c').value,debit=cents(rawD),credit=cents(rawC),note=row.querySelector('.je-note').value.trim();if(debit<0||credit<0||!Number.isFinite(Number(rawD||0))||!Number.isFinite(Number(rawC||0))||debit&&credit){invalid=true;continue}if(debit||credit){if(!accountId||accountById(accountId)?.isGroup){invalid=true;continue}lines.push({accountId,debit:debit/100,credit:credit/100,note});d+=debit;c+=credit}}return{lines,d,c,valid:!invalid&&lines.length>=2&&d>0&&d===c}}
@@ -358,13 +372,31 @@ function recalcJournal(){
 async function saveJournal(){const j=inputJournal();const date=$('je-date').value,description=$('je-description').value.trim();if(!j.valid||!description||!/^\d{4}-\d\d-\d\d$/.test(date))return showToast('القيد غير مكتمل أو غير متوازن',true);const year=$('fiscal-filter').value,settings=S.raw.settings.find(s=>s.key==='store_config')||{};const fy=year!=='all'?year:settings.activeFinancialYearId||'fy-initial';const closed=(settings.financialYears||[]).find(y=>y.id===fy)?.status==='closed';if(closed)return showToast('لا يمكن الترحيل إلى فترة مالية مقفلة',true);const today=nowDay();if(date>today&&!await askConfirm('تاريخ القيد في المستقبل','هل تريد إنشاء القيد بتاريخ مستقبلي؟'))return;
  const entry={id:'journal-'+uuid(),branchId:currentBranch(),number:$('je-number').value,date,description,financialYearId:fy,lines:j.lines,source:'manual',createdAt:new Date().toISOString()};try{await writeRecord('accounting_journal',entry);$('journal-modal').hidden=true; document.body.classList.remove('ct-modal-open');await loadAll();setTab('journal');showToast('تم حفظ وترحيل القيد المتوازن')}catch(e){showToast('فشل الحفظ: '+e.message,true)}}
 async function reverseJournal(id){const orig=(S.raw.accounting_journal||[]).find(e=>e.id===id);if(!orig)return;const already=(S.raw.accounting_journal||[]).some(e=>e.reversalOf===id&&!e.deletedAt);if(already)return showToast('تم إنشاء قيد عكسي لهذه العملية بالفعل',true);if(!await askConfirm('تأكيد القيد العكسي','إنشاء قيد عكسي متوازن بدلاً من حذف القيد؟'))return;const newEntry={id:'journal-'+uuid(),branchId:currentBranch(),number:'RV-'+nowDay().replace(/-/g,'')+'-'+uuid().slice(0,6).toUpperCase(),date:nowDay(),description:'عكس القيد '+orig.number+' — '+orig.description,financialYearId:orig.financialYearId,source:'manual',reversalOf:id,createdAt:new Date().toISOString(),lines:orig.lines.map(l=>({accountId:l.accountId,debit:l.credit,credit:l.debit,note:'عكس — '+(l.note||'')}))};try{await writeRecord('accounting_journal',newEntry);await loadAll();showToast('تم إنشاء قيد عكسي دون فقدان تاريخ العمليات')}catch(e){showToast(e.message,true)}}
+function exportReport(kind){
+ const name={income:'قائمة الدخل',balance:'الميزانية العمومية',trial:'ميزان المراجعة'}[S.tab];
+ if(!name)return;
+ let headers=[],rows=[];
+ if(S.tab==='income'&&$('income-type').value==='income')({headers,rows}=S.incomeExport||{headers:[],rows:[]});
+ else if(S.tab==='balance'){
+  headers=['الحساب','الرصيد'];const f=calculate();
+  const walk=id=>{for(const a of sortedChildren(id)){if($('report-zero').checked&&!branchHasBalance(a.id,f.balances))continue;rows.push([a.code+' — '+a.name,(a.nature==='credit'?-(f.balances[a.id]||0):(f.balances[a.id]||0))/100]);if(a.isGroup&&!['1103','2101'].includes(a.id))walk(a.id)}};
+  walk('1');rows.push(['إجمالي الأصول',f.assets/100]);walk('2');walk('3');rows.push(['صافي نتيجة الفترة',f.profit/100],['إجمالي الخصوم وحقوق الملكية',f.right/100]);
+ }else{const table=$('panel-'+S.tab).querySelector('table');headers=[...table.querySelectorAll('thead:not([hidden]) th')].map(x=>x.textContent.trim());rows=[...table.querySelectorAll('tbody tr,tfoot tr')].map(tr=>[...tr.cells].flatMap(c=>[c.textContent.trim(),...Array(Math.max(0,c.colSpan-1)).fill('')]));}
+ if(!rows.length)return showToast('لا توجد بيانات للتصدير',true);
+ const date=S.tab==='income'?($('income-from').value||'البداية')+' إلى '+$('income-to').value:$('as-of').value;
+ const download=(blob,ext)=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name+'-'+nowDay()+'.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+ if(kind==='excel'){const cell=v=>typeof v==='number'?'<td style="mso-number-format:0\\.00">'+v+'</td>':'<td style="mso-number-format:\\@">'+escapeHtml(/^[=+@-]/.test(String(v))?"'"+v:v)+'</td>';download(new Blob(['\ufeff<html dir="rtl"><meta charset="utf-8"><table border="1"><tr><th colspan="'+headers.length+'">'+name+' — '+escapeHtml(date)+'</th></tr><tr>'+headers.map(x=>'<th>'+escapeHtml(x)+'</th>').join('')+'</tr>'+rows.map(row=>'<tr>'+row.map(cell).join('')+'</tr>').join('')+'</table></html>'],{type:'application/vnd.ms-excel;charset=utf-8'}),'xls');return}
+ const canvas=document.createElement('canvas'),width=Math.max(950,400+(headers.length-1)*185),rowH=38;canvas.width=width;canvas.height=100+(rows.length+1)*rowH;if(canvas.height>30000||width>15000)return showToast('التقرير طويل جداً للصورة؛ استخدم Excel أو PDF',true);
+ const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,width,canvas.height);ctx.direction='rtl';ctx.textAlign='right';ctx.fillStyle='#0f172a';ctx.font='bold 26px Arial';ctx.fillText(name,width-20,36);ctx.font='16px Arial';ctx.fillText(date,width-20,67);const first=400,other=(width-first)/Math.max(1,headers.length-1);
+ [headers,...rows].forEach((row,i)=>{const y=90+i*rowH;ctx.fillStyle=i===0?'#dce7f5':i%2?'#fff':'#f3f6fa';ctx.fillRect(0,y,width,rowH);ctx.fillStyle='#17243a';ctx.font=(i===0?'bold ':'')+'17px Arial';row.forEach((v,j)=>{const x=width-(j?first+(j-1)*other:0)-12;ctx.fillText(typeof v==='number'?v.toFixed(2):String(v),x,y+25,(j?other:first)-24)});});canvas.toBlob(blob=>blob?download(blob,'png'):showToast('تعذر إنشاء الصورة',true),'image/png');
+}
 function bind(){
  document.querySelectorAll('[data-tab]').forEach(x=>x.addEventListener('click',()=>setTab(x.dataset.tab)));
  $('as-of').value=nowDay();$('as-of').addEventListener('change',render);$('fiscal-filter').addEventListener('change',render);$('coa-search').addEventListener('input',()=>{if(S.tab==='coa')render()});$('journal-search').addEventListener('input',render);$('origin-filter').addEventListener('change',render);
  $('hide-zero').addEventListener('change',render);
  $('ledger-clear').addEventListener('click',()=>{S.ledgerAccount=null;render()});
  $('income-scope').addEventListener('change',render);$('income-type').addEventListener('change',render);
- $('income-from').addEventListener('change',render);
+ $('income-from').addEventListener('change',render);$('income-to').value=nowDay();$('income-to').addEventListener('change',render);$('report-zero').addEventListener('change',render);document.querySelectorAll('[data-export]').forEach(b=>b.addEventListener('click',()=>exportReport(b.dataset.export)));
  $('new-account').addEventListener('click',()=>openAccount());$('new-journal').addEventListener('click',()=>newJournal());$('journal-add-inside').addEventListener('click',()=>newJournal());$('reload-data').addEventListener('click',loadAll);
  $('expand-all').addEventListener('click',()=>{S.expanded=new Set(S.accounts.filter(a=>a.isGroup).map(a=>a.id));render()});$('collapse-all').addEventListener('click',()=>{S.expanded.clear();render()});
  document.querySelectorAll('[data-close]').forEach(x=>x.addEventListener('click',()=>{const m=$(x.dataset.close);m.hidden=true;document.body.classList.remove('ct-modal-open')}));document.querySelectorAll('#account-modal,#journal-modal,#confirm-modal').forEach(x=>x.addEventListener('pointerdown',ev=>{if(ev.target===x){x.hidden=true;document.body.classList.remove('ct-modal-open')}}));
@@ -373,7 +405,7 @@ function bind(){
  $('add-je-line').addEventListener('click',()=>{addLine();recalcJournal()});$('je-lines').addEventListener('click',e=>{if(e.target.closest('[data-remove-line]')){if($('je-lines').children.length<3)return showToast('القيد يتطلب سطرين على الأقل',true);e.target.closest('tr').remove();recalcJournal()}});
  $('je-description').addEventListener('input',recalcJournal);$('je-date').addEventListener('change',recalcJournal);$('save-je').addEventListener('click',saveJournal);
  $('journal-body').addEventListener('click',e=>{const b=e.target.closest('[data-reverse]');if(b)reverseJournal(b.dataset.reverse);if(e.target.closest('#journal-empty-add'))newJournal()});
- document.querySelectorAll('[data-print]').forEach(b=>b.addEventListener('click',()=>{document.body.classList.add(S.tab==='balance'?'print-balance':'print-trial');window.print()}));window.addEventListener('afterprint',()=>document.body.classList.remove('print-balance','print-trial'));
+ document.querySelectorAll('[data-print]').forEach(b=>b.addEventListener('click',()=>{document.body.classList.add('print-'+S.tab);window.print()}));window.addEventListener('afterprint',()=>document.body.classList.remove('print-balance','print-trial','print-income'));
  $('data-menu-btn').addEventListener('click',()=>{$('data-menu-dropdown').hidden=!$('data-menu-dropdown').hidden});document.addEventListener('pointerdown',e=>{if(!$('data-menu-wrap').contains(e.target))$('data-menu-dropdown').hidden=true});
  document.addEventListener('keydown',e=>{if(e.key==='Escape'){document.querySelectorAll('#account-modal,#journal-modal,#confirm-modal').forEach(m=>m.hidden=true);document.body.classList.remove('ct-modal-open')}});
  let timer=null;const schedule=()=>{clearTimeout(timer);timer=setTimeout(loadAll,750)};try{parent.addEventListener('oscar:sync-applied',schedule);parent.addEventListener('oscar:db-mutation',e=>{if(['invoices','purchases','expenses','vouchers','accounts','customers','suppliers','accounting_coa','accounting_journal'].includes(e.detail?.storeName))schedule()});parent.addEventListener('oscar:activation-loaded',schedule)}catch{};
