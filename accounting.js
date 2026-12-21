@@ -146,7 +146,7 @@ function render(){
  $('kpi-balance-icon-box').className='w-10 h-10 rounded-xl flex items-center justify-center text-lg '+(ok?'bg-emerald-50 text-emerald-600':'bg-rose-50 text-rose-600');
  $('kpi-balance-icon-box').innerHTML=ok?'<i class="fa-solid fa-check-double"></i>':'<i class="fa-solid fa-triangle-exclamation"></i>';
  $('balance-diff-label').textContent='الفرق: '+moneyC(Math.abs(f.diff));
- $('bs-report-date').textContent=$('as-of').value||nowDay();
+ $('bs-report-date').textContent=$('as-of').value||nowDay();$('balance-as-of').value=$('as-of').value||nowDay();const cfg=S.raw.settings?.find(x=>x.key==='store_config')||{};for(const el of document.querySelectorAll('[data-report-brand]')){el.textContent=cfg.storeName||'التمام';}
  $('balance-status').className='px-3.5 py-2 rounded-xl text-xs font-extrabold border flex items-center gap-1.5 '+(ok?'bg-emerald-50 text-emerald-700 border-emerald-200':'bg-rose-50 text-rose-700 border-rose-200');
  $('balance-status').innerHTML=ok?'<i class="fa-solid fa-check-circle"></i> الميزانية متوازنة (الأصول = الخصوم + حقوق الملكية)':'<i class="fa-solid fa-triangle-exclamation"></i> يوجد فرق غير متوازن: '+moneyC(Math.abs(f.diff));
  $('balance-total-assets').textContent=moneyC(f.assets);$('balance-total-right').textContent=moneyC(f.right);
@@ -230,6 +230,7 @@ function renderCashFlow(f){
   }).join('')+'<tr><th class="p-3 text-right">صافي التدفقات النقدية</th><td colspan="3" class="p-3">'+moneyC(net)+'</td></tr>';
 }
 function renderIncome(f){
+ $('r28-income-title').textContent=$('income-type').value==='flow'?'قائمة التدفقات النقدية':'قائمة الدخل';$('r28-income-period').textContent='الفترة: '+($('income-from').value||'من بداية السجلات')+' — '+($('income-to').value||nowDay())+' | '+($('income-scope').selectedOptions[0]?.textContent||'');
  $('flow-head').hidden=$('income-type').value!=='flow';$('income-head').hidden=true;
  if($('income-type').value==='flow')return renderCashFlow(f);
  const all=$('income-scope').value==='company';
@@ -372,9 +373,13 @@ function recalcJournal(){
 async function saveJournal(){const j=inputJournal();const date=$('je-date').value,description=$('je-description').value.trim();if(!j.valid||!description||!/^\d{4}-\d\d-\d\d$/.test(date))return showToast('القيد غير مكتمل أو غير متوازن',true);const year=$('fiscal-filter').value,settings=S.raw.settings.find(s=>s.key==='store_config')||{};const fy=year!=='all'?year:settings.activeFinancialYearId||'fy-initial';const closed=(settings.financialYears||[]).find(y=>y.id===fy)?.status==='closed';if(closed)return showToast('لا يمكن الترحيل إلى فترة مالية مقفلة',true);const today=nowDay();if(date>today&&!await askConfirm('تاريخ القيد في المستقبل','هل تريد إنشاء القيد بتاريخ مستقبلي؟'))return;
  const entry={id:'journal-'+uuid(),branchId:currentBranch(),number:$('je-number').value,date,description,financialYearId:fy,lines:j.lines,source:'manual',createdAt:new Date().toISOString()};try{await writeRecord('accounting_journal',entry);$('journal-modal').hidden=true; document.body.classList.remove('ct-modal-open');await loadAll();setTab('journal');showToast('تم حفظ وترحيل القيد المتوازن')}catch(e){showToast('فشل الحفظ: '+e.message,true)}}
 async function reverseJournal(id){const orig=(S.raw.accounting_journal||[]).find(e=>e.id===id);if(!orig)return;const already=(S.raw.accounting_journal||[]).some(e=>e.reversalOf===id&&!e.deletedAt);if(already)return showToast('تم إنشاء قيد عكسي لهذه العملية بالفعل',true);if(!await askConfirm('تأكيد القيد العكسي','إنشاء قيد عكسي متوازن بدلاً من حذف القيد؟'))return;const newEntry={id:'journal-'+uuid(),branchId:currentBranch(),number:'RV-'+nowDay().replace(/-/g,'')+'-'+uuid().slice(0,6).toUpperCase(),date:nowDay(),description:'عكس القيد '+orig.number+' — '+orig.description,financialYearId:orig.financialYearId,source:'manual',reversalOf:id,createdAt:new Date().toISOString(),lines:orig.lines.map(l=>({accountId:l.accountId,debit:l.credit,credit:l.debit,note:'عكس — '+(l.note||'')}))};try{await writeRecord('accounting_journal',newEntry);await loadAll();showToast('تم إنشاء قيد عكسي دون فقدان تاريخ العمليات')}catch(e){showToast(e.message,true)}}
-function exportReport(kind){
+async function exportReport(kind){
  const name={income:'قائمة الدخل',balance:'الميزانية العمومية',trial:'ميزان المراجعة'}[S.tab];
  if(!name)return;
+ if(kind==='image'&&['balance','income'].includes(S.tab)){
+   const sheet=$('r28-'+S.tab+'-sheet');const host=document.createElement('div');host.className='r28-capture';host.style.cssText='position:absolute;left:0;top:0;width:'+Math.max(1080,sheet.scrollWidth)+'px;background:white;z-index:-1;pointer-events:none';const copy=sheet.cloneNode(true);copy.querySelectorAll('.no-print').forEach(e=>e.remove());host.append(copy);document.body.append(host);
+   try{await document.fonts?.ready;let render=parent.ctRenderFinancialReport;if(typeof render!=='function')throw Error('افتح التقرير من داخل التطبيق لتصديره كصورة');const canvas=await render(copy);if(!canvas.width||!canvas.height)throw Error('الصورة فارغة');const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!blob)throw Error('تعذر تجهيز الصورة');const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download=name+'-'+nowDay()+'.png';link.click();setTimeout(()=>URL.revokeObjectURL(url),1500);}catch(e){showToast(e.message||'تعذر تصدير الصورة',true)}finally{host.remove()}return;
+ }
  let headers=[],rows=[];
  if(S.tab==='income'&&$('income-type').value==='income')({headers,rows}=S.incomeExport||{headers:[],rows:[]});
  else if(S.tab==='balance'){
@@ -392,7 +397,7 @@ function exportReport(kind){
 }
 function bind(){
  document.querySelectorAll('[data-tab]').forEach(x=>x.addEventListener('click',()=>setTab(x.dataset.tab)));
- $('as-of').value=nowDay();$('as-of').addEventListener('change',render);$('fiscal-filter').addEventListener('change',render);$('coa-search').addEventListener('input',()=>{if(S.tab==='coa')render()});$('journal-search').addEventListener('input',render);$('origin-filter').addEventListener('change',render);
+ $('as-of').value=nowDay();$('as-of').addEventListener('change',render);$('balance-as-of').value=nowDay();$('balance-as-of').addEventListener('change',()=>{if(!$('balance-as-of').value)return;$('as-of').value=$('balance-as-of').value;render()});$('fiscal-filter').addEventListener('change',render);$('coa-search').addEventListener('input',()=>{if(S.tab==='coa')render()});$('journal-search').addEventListener('input',render);$('origin-filter').addEventListener('change',render);
  $('hide-zero').addEventListener('change',render);
  $('ledger-clear').addEventListener('click',()=>{S.ledgerAccount=null;render()});
  $('income-scope').addEventListener('change',render);$('income-type').addEventListener('change',render);
